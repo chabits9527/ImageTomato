@@ -21,15 +21,15 @@ if (/<\/style/i.test(css) || /<\/script/i.test(js)) {
 }
 
 html = html.replace(
-  /<link rel="stylesheet" href="\.\/styles\.css"\s*\/?>/,
+  /<link rel="stylesheet" href="(?:\.\/)?styles\.css"\s*\/?>/,
   () => `<style>\n${css}\n</style>`
 );
 html = html.replace(
-  /<script src="\.\/app\.js"[^>]*><\/script>/,
+  /<script src="(?:\.\/)?app\.js"(?:\s+defer)?\s*><\/script>/,
   () => `<script>\n${js}\n</script>`
 );
 
-if (html.includes('./styles.css') || html.includes('./app.js')) {
+if (/(?:href|src)="(?:\.\/)?(?:styles\.css|app\.js)"/.test(html)) {
   throw new Error('仍存在外部资源引用，合并失败');
 }
 

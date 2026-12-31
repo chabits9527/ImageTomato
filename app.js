@@ -1,845 +1,752 @@
-(() => {
+/* ============================================================
+   ImageTomato · 交互逻辑
+   - Gilbert（广义 Hilbert）曲线 + 黄金比例循环偏移
+   - 加密：dst[curve[(i + offset) mod N]] = src[curve[i]]
+   - 解密：dst[curve[i]] = src[curve[(i + offset) mod N]]
+   ============================================================ */
+(function () {
   'use strict';
 
-  const $ = (selector, root = document) => root.querySelector(selector);
-  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  var GOLDEN = 0.6180339887498949; // (√5 − 1) / 2
 
-  const SCOPE_LABELS = {
-    main: '只导入主图',
-    sku: '只导入 SKU 图',
-    both: '主图 SKU 图都导入',
-  };
+  /* ---------- Gilbert 曲线索引序列 ---------- */
+  function gilbertIndices(width, height) {
+    var total = width * height;
+    var indices = new Uint32Array(total);
+    var ptr = 0;
 
-  const SCOPE_STATUS = {
-    main: '将导入 2 个主图文件',
-    sku: '将导入 2 个 SKU 图文件',
-    both: '将导入 4 个图片文件',
-  };
+    function generate(x, y, ax, ay, bx, by) {
+      var w = Math.abs(ax + ay);
+      var h = Math.abs(bx + by);
+      var dax = Math.sign(ax), day = Math.sign(ay);
+      var dbx = Math.sign(bx), dby = Math.sign(by);
+      var i;
 
-  const SKU_SAMPLE_ROWS = [
-    {
-      rowNo: 1,
-      productId: '698741235601',
-      oldSkuId: '884109',
-      newSkuId: '884210',
-      name: '冰雾蓝-白',
-      fileName: '冰雾蓝-白.jpg',
-      importable: true,
-      tip: '可导入',
-      tone: 'tone-ice',
-    },
-    {
-      rowNo: 2,
-      productId: '698741235601',
-      oldSkuId: '884109',
-      newSkuId: '884211',
-      name: '冰雾蓝-黑',
-      fileName: '冰雾蓝-黑.jpg',
-      importable: true,
-      tip: '可导入',
-      tone: 'tone-ink',
-    },
-    {
-      rowNo: 3,
-      productId: '698741235601',
-      oldSkuId: '884110',
-      newSkuId: '884212',
-      name: '云杉绿-白',
-      fileName: '',
-      importable: false,
-      tip: '未找到命名为「云杉绿-白」的图片',
-      tone: '',
-    },
-  ];
-
-  const state = {
-    rule: '',
-    scope: '',
-    skuOrigin: 'page',
-    rows: [],
-    selected: new Set(),
-    skuLoading: false,
-    skuFileName: '',
-    skuError: '',
-    skuTimer: null,
-    recognitionTimer: null,
-    stagedCount: 0,
-  };
-
-  const ruleDialog = $('#ruleDialog');
-  const skuDialog = $('#skuDialog');
-  const previewDialog = $('#previewDialog');
-  const toastRegion = $('#toastRegion');
-
-  const ruleTitle = $('#ruleTitle');
-  const skuTitle = $('#skuTitle');
-  const previewTitle = $('#previewTitle');
-
-  const openRuleBtn = $('#openRuleBtn');
-  const ruleTriggerLabel = $('#ruleTriggerLabel');
-  const openSkuDirectBtn = $('#openSkuDirectBtn');
-
-  const ruleCards = $$('.rule-card');
-  const ruleRadios = $$('input[name="rule"]');
-  const scopeRadios = $$('input[name="scope"]');
-  const scopeField = $('#scopeField');
-  const scopeRequired = $('#scopeRequired');
-  const ruleFolderFileRows = $$('#ruleFolderPanel .file-row');
-  const ruleFolderStatus = $('#ruleFolderStatus');
-
-  const closeRuleBtn = $('#closeRuleBtn');
-  const cancelRuleBtn = $('#cancelRuleBtn');
-  const confirmRuleBtn = $('#confirmRuleBtn');
-  const ruleSummary = $('#ruleSummary');
-  const ruleSummaryText = $('#ruleSummaryText');
-
-  const closeSkuBtn = $('#closeSkuBtn');
-  const cancelSkuBtn = $('#cancelSkuBtn');
-  const confirmSkuBtn = $('#confirmSkuBtn');
-  const downloadTemplateBtn = $('#downloadTemplateBtn');
-  const uploadExcelBtn = $('#uploadExcelBtn');
-  const uploadExcelLabel = $('#uploadExcelLabel');
-  const skuFileName = $('#skuFileName');
-  const skuFileNameText = $('#skuFileNameText');
-  const skuSummary = $('#skuSummary');
-  const removeSelectedBtn = $('#removeSelectedBtn');
-  const skuError = $('#skuError');
-  const skuEmpty = $('#skuEmpty');
-  const skuLoading = $('#skuLoading');
-  const skuTableScroll = $('#skuTableScroll');
-  const skuTableBody = $('#skuTableBody');
-
-  const previewStage = $('#previewStage');
-  const previewSubtitle = $('#previewSubtitle');
-  const closePreviewBtn = $('#closePreviewBtn');
-  const previewDoneBtn = $('#previewDoneBtn');
-
-  const batchStagedMeta = $('#batchStagedMeta');
-  const pendingStat = $('#pendingStat');
-
-  function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, (char) => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;',
-    }[char]));
-  }
-
-  function escapeXml(value) {
-    return String(value).replace(/[&<>"']/g, (char) => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&apos;',
-    }[char]));
-  }
-
-  /* ------------------------------------------------------------
-     Toasts
-     ------------------------------------------------------------ */
-
-  function topOpenDialog() {
-    const openDialogs = $$('dialog[open]');
-    return openDialogs.length ? openDialogs[openDialogs.length - 1] : null;
-  }
-
-  function showToast(message, variant = 'success') {
-    const host = topOpenDialog() || document.body;
-    if (toastRegion.parentElement !== host) {
-      toastRegion.replaceChildren();
-      host.appendChild(toastRegion);
-    }
-    toastRegion.classList.toggle('is-over-dialog', host !== document.body);
-
-    const toast = document.createElement('div');
-    toast.className = `toast${variant === 'success' ? '' : ` is-${variant}`}`;
-
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('class', 'icon');
-    icon.setAttribute('aria-hidden', 'true');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', variant === 'warning' ? '#i-alert' : variant === 'info' ? '#i-info' : '#i-check-circle');
-    icon.appendChild(use);
-
-    const text = document.createElement('span');
-    text.className = 'toast-text';
-    text.textContent = message;
-    toast.append(icon, text);
-    toastRegion.appendChild(toast);
-
-    window.requestAnimationFrame(() => {
-      toast.classList.add('is-visible');
-    });
-
-    window.setTimeout(() => {
-      toast.classList.remove('is-visible');
-      window.setTimeout(() => toast.remove(), 200);
-    }, 2800);
-  }
-
-  /* ------------------------------------------------------------
-     Rule dialog
-     ------------------------------------------------------------ */
-
-  function resetRuleState() {
-    state.rule = '';
-    state.scope = '';
-    ruleRadios.forEach((radio) => { radio.checked = false; });
-    scopeRadios.forEach((radio) => { radio.checked = false; });
-    renderRuleUI();
-  }
-
-  function selectRule(rule) {
-    if (!rule) return;
-    state.rule = rule;
-    ruleRadios.forEach((radio) => { radio.checked = radio.value === rule; });
-    renderRuleUI();
-  }
-
-  function selectScope(scope) {
-    if (state.rule !== 'folder') return;
-    state.scope = scope;
-    scopeRadios.forEach((radio) => { radio.checked = radio.value === scope; });
-    renderRuleUI();
-  }
-
-  function currentSummary() {
-    if (!state.rule) {
-      return { tone: 'idle', text: '请选择一种命名规则' };
-    }
-    if (state.rule === 'folder' && !state.scope) {
-      return { tone: 'warning', text: '已选「文件夹结构」，请继续选择导入范围' };
-    }
-    if (state.rule === 'folder') {
-      return {
-        tone: 'ready',
-        text: `将按「文件夹结构 · ${SCOPE_LABELS[state.scope]}」重新识别`,
-      };
-    }
-    if (state.rule === 'flat') {
-      return { tone: 'ready', text: '将按「共享目录平铺」重新识别' };
-    }
-    return { tone: 'ready', text: '将打开「新旧SKU换图导入」弹窗' };
-  }
-
-  function renderRuleUI() {
-    ruleCards.forEach((card) => {
-      const selected = card.dataset.rule === state.rule;
-      card.classList.toggle('is-selected', selected);
-    });
-
-    const folderSelected = state.rule === 'folder';
-    scopeField.disabled = !folderSelected;
-
-    const scopeMissing = folderSelected && !state.scope;
-    scopeRequired.textContent = scopeMissing ? '请选择' : folderSelected ? '已选择' : '必选';
-    scopeRequired.classList.toggle('is-missing', scopeMissing);
-
-    const activeScope = folderSelected ? state.scope : '';
-    ruleFolderFileRows.forEach((row) => {
-      row.classList.remove('is-included', 'is-dimmed');
-      if (!activeScope) return;
-      if (activeScope === 'both') {
-        row.classList.add('is-included');
+      if (h === 1) {
+        for (i = 0; i < w; i++) {
+          indices[ptr++] = y * width + x;
+          x += dax;
+          y += day;
+        }
         return;
       }
-      const included = activeScope === row.dataset.kind;
-      row.classList.toggle('is-included', included);
-      row.classList.toggle('is-dimmed', !included);
-    });
-
-    ruleFolderStatus.classList.remove('is-active', 'is-neutral');
-    if (!folderSelected) {
-      ruleFolderStatus.textContent = state.rule ? '选择规则1后高亮' : '选择范围后高亮';
-    } else if (!state.scope) {
-      ruleFolderStatus.textContent = '请选择导入范围';
-      ruleFolderStatus.classList.add('is-active');
-    } else {
-      ruleFolderStatus.textContent = SCOPE_STATUS[state.scope];
-      ruleFolderStatus.classList.add('is-active');
-    }
-
-    const summary = currentSummary();
-    ruleSummary.className = `foot-summary is-${summary.tone}`;
-    ruleSummaryText.textContent = summary.text;
-
-    const canConfirm = state.rule === 'folder' ? Boolean(state.scope) : Boolean(state.rule);
-    confirmRuleBtn.disabled = !canConfirm;
-  }
-
-  function openRuleDialog({ fresh = false } = {}) {
-    if (fresh) resetRuleState();
-    if (!ruleDialog.open) ruleDialog.showModal();
-
-    const selectedRadio = ruleRadios.find((radio) => radio.value === state.rule);
-    window.requestAnimationFrame(() => {
-      if (selectedRadio) {
-        selectedRadio.focus({ preventScroll: true });
-      } else {
-        ruleTitle.focus({ preventScroll: true });
-      }
-    });
-  }
-
-  function closeRuleDialogToPage() {
-    if (ruleDialog.open) ruleDialog.close();
-    resetRuleState();
-    openRuleBtn.focus({ preventScroll: true });
-  }
-
-  function startRecognition(label) {
-    if (state.recognitionTimer) {
-      window.clearTimeout(state.recognitionTimer);
-      state.recognitionTimer = null;
-    }
-
-    openRuleBtn.disabled = true;
-    openRuleBtn.classList.add('is-loading');
-    openRuleBtn.setAttribute('aria-busy', 'true');
-    ruleTriggerLabel.textContent = '识别中…';
-    openSkuDirectBtn.disabled = true;
-
-    state.recognitionTimer = window.setTimeout(() => {
-      state.recognitionTimer = null;
-      openRuleBtn.disabled = false;
-      openRuleBtn.classList.remove('is-loading');
-      openRuleBtn.removeAttribute('aria-busy');
-      openSkuDirectBtn.disabled = false;
-      ruleTriggerLabel.textContent = '未识别到？';
-      showToast(`已按「${label}」重新识别完成`, 'success');
-    }, 900);
-  }
-
-  function handleRuleConfirm() {
-    if (confirmRuleBtn.disabled) return;
-
-    if (state.rule === 'swap') {
-      state.skuOrigin = 'rule';
-      if (ruleDialog.open) ruleDialog.close();
-      openSkuDialog();
-      return;
-    }
-
-    const rule = state.rule;
-    const scope = state.scope;
-    const label = rule === 'folder'
-      ? `文件夹结构 · ${SCOPE_LABELS[scope]}`
-      : '共享目录平铺';
-
-    if (ruleDialog.open) ruleDialog.close();
-    resetRuleState();
-    openRuleBtn.focus({ preventScroll: true });
-    startRecognition(label);
-  }
-
-  function bindRuleEvents() {
-    ruleRadios.forEach((radio) => {
-      radio.addEventListener('change', () => {
-        if (radio.checked) selectRule(radio.value);
-      });
-      radio.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          selectRule(radio.value);
+      if (w === 1) {
+        for (i = 0; i < h; i++) {
+          indices[ptr++] = y * width + x;
+          x += dbx;
+          y += dby;
         }
-      });
-    });
+        return;
+      }
 
-    scopeRadios.forEach((radio) => {
-      radio.addEventListener('change', () => {
-        if (radio.checked) selectScope(radio.value);
-      });
-    });
+      // 负数除以 2 必须向下取整
+      var ax2 = Math.floor(ax / 2), ay2 = Math.floor(ay / 2);
+      var bx2 = Math.floor(bx / 2), by2 = Math.floor(by / 2);
+      var w2 = Math.abs(ax2 + ay2);
+      var h2 = Math.abs(bx2 + by2);
 
-    ruleCards.forEach((card) => {
-      card.addEventListener('click', (event) => {
-        const inScope = event.target.closest('.scope-field');
-        if (inScope) {
-          if (state.rule !== 'folder') selectRule('folder');
-          return;
+      if (2 * w > 3 * h) {
+        if (w2 % 2 !== 0 && w > 2) {
+          ax2 += dax;
+          ay2 += day;
         }
-        if (state.rule !== card.dataset.rule) selectRule(card.dataset.rule);
+        generate(x, y, ax2, ay2, bx, by);
+        generate(x + ax2, y + ay2, ax - ax2, ay - ay2, bx, by);
+      } else {
+        if (h2 % 2 !== 0 && h > 2) {
+          bx2 += dbx;
+          by2 += dby;
+        }
+        generate(x, y, bx2, by2, ax2, ay2);
+        generate(x + bx2, y + by2, ax, ay, bx - bx2, by - by2);
+        generate(
+          x + (ax - dax) + (bx2 - dbx),
+          y + (ay - day) + (by2 - dby),
+          -bx2, -by2,
+          -(ax - ax2), -(ay - ay2)
+        );
+      }
+    }
+
+    if (width >= height) generate(0, 0, width, 0, 0, height);
+    else generate(0, 0, 0, height, width, 0);
+
+    return indices;
+  }
+
+  /* ---------- 像素置换（RGBA 四字节整体搬运） ---------- */
+  function permutePixels(src, width, height, decrypt) {
+    var total = width * height;
+    var curve = gilbertIndices(width, height);
+    var offset = Math.round(GOLDEN * total);
+    var dst = new Uint32Array(total);
+    var i, j;
+
+    if (!decrypt) {
+      for (i = 0; i < total; i++) {
+        j = i + offset;
+        if (j >= total) j -= total;
+        dst[curve[j]] = src[curve[i]];
+      }
+    } else {
+      for (i = 0; i < total; i++) {
+        j = i + offset;
+        if (j >= total) j -= total;
+        dst[curve[i]] = src[curve[j]];
+      }
+    }
+    return dst;
+  }
+
+  /* ---------- 元素 ---------- */
+  var stage = document.getElementById('stage');
+  var dropzone = document.getElementById('dropzone');
+  var previewWrap = document.getElementById('previewWrap');
+  var canvas = document.getElementById('previewCanvas');
+  var ctx = canvas.getContext('2d', { willReadFrequently: true });
+  var statusChip = document.getElementById('statusChip');
+  var statusText = document.getElementById('statusText');
+  var stageOverlay = document.getElementById('stageOverlay');
+  var overlayTitle = document.getElementById('overlayTitle');
+  var fileCard = document.getElementById('fileCard');
+  var fileNameEl = document.getElementById('fileName');
+  var fileMetaEl = document.getElementById('fileMeta');
+  var statePill = document.getElementById('statePill');
+  var outFormat = document.getElementById('outFormat');
+  var btnEncrypt = document.getElementById('btnEncrypt');
+  var btnDecrypt = document.getElementById('btnDecrypt');
+  var btnDownload = document.getElementById('btnDownload');
+  var btnReupload = document.getElementById('btnReupload');
+  var fileInput = document.getElementById('fileInput');
+  var toast = document.getElementById('toast');
+  var toastText = document.getElementById('toastText');
+  var toastIconUse = document.getElementById('toastIconUse');
+  var mobileDock = document.getElementById('mobileDock');
+  var dockUpload = document.getElementById('dockUpload');
+  var dockEncrypt = document.getElementById('dockEncrypt');
+  var dockDecrypt = document.getElementById('dockDecrypt');
+  var dockDownload = document.getElementById('dockDownload');
+
+  var state = {
+    status: 'empty', // empty | original | encrypted | decrypted
+    busy: false,
+    fileName: '',
+    fileSize: 0,
+    width: 0,
+    height: 0
+  };
+
+  var STATUS_LABEL = {
+    empty: '未上传',
+    original: '原图',
+    encrypted: '已加密',
+    decrypted: '已解密'
+  };
+
+  /* ---------- 工具 ---------- */
+  function formatBytes(bytes) {
+    if (!bytes && bytes !== 0) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(bytes < 10240 ? 1 : 0) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+  }
+
+  function extOf(name) {
+    var m = /\.([a-zA-Z0-9]+)$/.exec(name || '');
+    return m ? m[1].toUpperCase() : 'IMG';
+  }
+
+  function baseName(name) {
+    return (name || 'image').replace(/\.[^.]+$/, '');
+  }
+
+  var toastTimer = null;
+  function showToast(message, isError) {
+    toastText.textContent = message;
+    toast.classList.toggle('is-error', !!isError);
+    toastIconUse.setAttribute('href', isError ? '#i-alert' : '#i-check');
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toast.classList.remove('show');
+    }, 2600);
+  }
+
+  function setOverlay(visible, title) {
+    if (visible) {
+      overlayTitle.textContent = title || '处理中…';
+      stageOverlay.hidden = false;
+    } else {
+      stageOverlay.hidden = true;
+    }
+  }
+
+  function nextFrame() {
+    return new Promise(function (resolve) {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(resolve);
       });
     });
-
-    closeRuleBtn.addEventListener('click', closeRuleDialogToPage);
-    cancelRuleBtn.addEventListener('click', closeRuleDialogToPage);
-    confirmRuleBtn.addEventListener('click', handleRuleConfirm);
-
-    ruleDialog.addEventListener('cancel', (event) => {
-      event.preventDefault();
-      closeRuleDialogToPage();
-    });
-
-    openRuleBtn.addEventListener('click', () => {
-      if (openRuleBtn.disabled) return;
-      openRuleDialog({ fresh: true });
-    });
   }
 
-  /* ------------------------------------------------------------
-     SKU swap import dialog
-     ------------------------------------------------------------ */
+  /* ---------- 渲染 ---------- */
+  function render() {
+    var hasImage = state.status !== 'empty';
 
-  function clearSkuTimer() {
-    if (state.skuTimer) {
-      window.clearTimeout(state.skuTimer);
-      state.skuTimer = null;
+    dropzone.hidden = hasImage;
+    previewWrap.hidden = !hasImage;
+    stage.classList.toggle('is-loaded', hasImage);
+    document.body.classList.toggle('has-image', hasImage);
+    mobileDock.hidden = !hasImage;
+
+    if (hasImage) {
+      statusChip.dataset.status = state.status;
+      statusText.textContent = STATUS_LABEL[state.status];
+
+      fileCard.dataset.empty = 'false';
+      fileNameEl.textContent = state.fileName;
+      fileNameEl.title = state.fileName;
+      fileMetaEl.textContent =
+        extOf(state.fileName) + ' · ' + state.width + ' × ' + state.height + ' · ' + formatBytes(state.fileSize);
+      fileMetaEl.title = fileMetaEl.textContent;
+    } else {
+      fileCard.dataset.empty = 'true';
+      fileNameEl.textContent = '尚未上传图片';
+      fileNameEl.removeAttribute('title');
+      fileMetaEl.textContent = '选择图片后显示名称、尺寸与大小';
+      fileMetaEl.removeAttribute('title');
     }
+
+    statePill.dataset.status = state.status;
+    statePill.textContent = STATUS_LABEL[state.status];
+
+    var lock = state.busy;
+    btnEncrypt.disabled = !hasImage || lock;
+    btnDecrypt.disabled = !hasImage || lock;
+    btnDownload.disabled = !hasImage || lock;
+    dockUpload.disabled = lock;
+    dockEncrypt.disabled = !hasImage || lock;
+    dockDecrypt.disabled = !hasImage || lock;
+    dockDownload.disabled = !hasImage || lock;
   }
 
-  function resetSkuState() {
-    clearSkuTimer();
-    state.rows = [];
-    state.selected = new Set();
-    state.skuLoading = false;
-    state.skuFileName = '';
-    state.skuError = '';
-    renderSkuUI();
+  /* ---------- 读取图片 ---------- */
+  function decodeImage(file) {
+    if (typeof createImageBitmap === 'function') {
+      return createImageBitmap(file).catch(function () {
+        return decodeWithImageElement(file);
+      });
+    }
+    return decodeWithImageElement(file);
   }
 
-  function selectedValidRows() {
-    return state.rows.filter((row) => row.importable && state.selected.has(row.rowNo));
+  function decodeWithImageElement(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('decode failed'));
+      };
+      img.src = url;
+    });
   }
 
-  function importableRows() {
-    return state.rows.filter((row) => row.importable);
-  }
-
-  function syncSkuMeta() {
-    const importableCount = importableRows().length;
-    const selectedCount = selectedValidRows().length;
-
-    skuSummary.textContent = `可导入 ${importableCount} 行 · 已选 ${selectedCount} 行`;
-    removeSelectedBtn.disabled = selectedCount === 0;
-    confirmSkuBtn.disabled = selectedCount === 0;
-    confirmSkuBtn.textContent = selectedCount ? `确认导入（${selectedCount}）` : '确认导入';
-
-    skuFileName.hidden = !state.skuFileName;
-    skuFileNameText.textContent = state.skuFileName;
-    skuFileName.title = state.skuFileName;
-
-    uploadExcelBtn.classList.toggle('is-loading', state.skuLoading);
-    uploadExcelBtn.disabled = state.skuLoading;
-    uploadExcelLabel.textContent = state.skuLoading ? '解析中…' : '上传 Excel';
-
-    skuError.hidden = !state.skuError;
-    skuError.textContent = state.skuError;
-  }
-
-  function renderSkuRows() {
-    if (!state.rows.length) {
-      skuTableBody.replaceChildren();
+  function loadFile(file) {
+    if (!file || state.busy) return;
+    if (!/^image\//.test(file.type || '')) {
+      showToast('请选择图片文件（JPG、PNG、WebP 或 GIF）', true);
       return;
     }
 
-    skuTableBody.innerHTML = state.rows.map((row) => {
-      const checked = state.selected.has(row.rowNo);
-      const disabled = !row.importable;
-      const rowClass = disabled ? ' class="is-invalid"' : '';
-      const checkbox = `<input type="checkbox" data-row-toggle="${row.rowNo}" aria-label="选择第 ${row.rowNo} 行${disabled ? '（不可导入）' : ''}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''} />`;
+    state.busy = true;
+    render();
+    setOverlay(true, '正在载入图片…');
 
-      let imageCell = '<td class="sku-image-cell"><span class="no-image">无</span></td>';
-      if (row.fileName) {
-        imageCell = `
-          <td class="sku-image-cell">
-            <div class="image-cell-inner">
-              <button class="thumb-button ${row.tone}" type="button" data-preview-no="${row.rowNo}" aria-label="预览第 ${row.rowNo} 行图片：${escapeHtml(row.fileName)}" title="点击预览图片">
-                <svg class="product-art" viewBox="0 0 80 80" role="img" aria-label="${escapeHtml(row.fileName)}"><use href="#art-bag"></use></svg>
-              </button>
-              <span class="thumb-caption" title="${escapeHtml(row.fileName)}">${escapeHtml(row.fileName)}</span>
-            </div>
-          </td>`;
+    decodeImage(file)
+      .then(function (source) {
+        var w = source.width || source.naturalWidth;
+        var h = source.height || source.naturalHeight;
+        if (!w || !h) throw new Error('empty image');
+
+        canvas.width = w;
+        canvas.height = h;
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(source, 0, 0, w, h);
+        if (source.close) source.close();
+
+        state.status = 'original';
+        state.fileName = file.name || 'image';
+        state.fileSize = file.size || 0;
+        state.width = w;
+        state.height = h;
+        state.busy = false;
+
+        setOverlay(false);
+        render();
+        flashPreview();
+        showToast('图片已载入，可点击「加密」或「解密」');
+      })
+      .catch(function () {
+        state.busy = false;
+        setOverlay(false);
+        render();
+        showToast('无法读取这张图片，请更换文件后重试', true);
+      });
+  }
+
+  function flashPreview() {
+    canvas.classList.remove('swap');
+    // 强制重排以重启动画
+    void canvas.offsetWidth;
+    canvas.classList.add('swap');
+  }
+
+  /* ---------- 加密 / 解密 ---------- */
+  function transform(mode) {
+    if (state.busy || state.status === 'empty') return;
+
+    var isDecrypt = mode === 'decrypt';
+    state.busy = true;
+    render();
+    setOverlay(true, isDecrypt ? '正在解密…' : '正在加密…');
+
+    nextFrame()
+      .then(function () {
+        var w = canvas.width;
+        var h = canvas.height;
+        var imageData = ctx.getImageData(0, 0, w, h);
+        var pixels = new Uint32Array(imageData.data.buffer);
+        var result = permutePixels(pixels, w, h, isDecrypt);
+        imageData.data.set(new Uint8Array(result.buffer));
+        ctx.putImageData(imageData, 0, 0);
+
+        state.status = isDecrypt ? 'decrypted' : 'encrypted';
+        state.busy = false;
+        setOverlay(false);
+        render();
+        flashPreview();
+        showToast(isDecrypt ? '解密完成，结果已替换当前预览' : '加密完成，结果已替换当前预览');
+      })
+      .catch(function () {
+        state.busy = false;
+        setOverlay(false);
+        render();
+        showToast('处理失败，图片可能过大，请更换图片后重试', true);
+      });
+  }
+
+  /* ---------- 下载 ---------- */
+  function downloadName() {
+    var suffix = '';
+    if (state.status === 'encrypted') suffix = '_encrypted';
+    else if (state.status === 'decrypted') suffix = '_decrypted';
+    return baseName(state.fileName) + suffix + '.png';
+  }
+
+  function download() {
+    if (state.busy || state.status === 'empty') return;
+    var name = downloadName();
+    canvas.toBlob(function (blob) {
+      if (!blob) {
+        showToast('导出失败，请重试', true);
+        return;
       }
-
-      const tipClass = row.importable ? 'is-ok' : 'is-error';
-      const tipText = row.importable ? (row.tip || '可导入') : (row.tip || '不可导入');
-
-      return `
-        <tr${rowClass}>
-          <td class="sku-check-cell">${checkbox}</td>
-          <td class="sku-index">${row.rowNo}</td>
-          <td class="cell-ellipsis" title="${escapeHtml(row.productId)}">${escapeHtml(row.productId)}</td>
-          <td class="cell-ellipsis" title="${escapeHtml(row.oldSkuId)}">${escapeHtml(row.oldSkuId)}</td>
-          <td class="cell-ellipsis" title="${escapeHtml(row.newSkuId)}">${escapeHtml(row.newSkuId)}</td>
-          <td class="cell-ellipsis" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</td>
-          ${imageCell}
-          <td><span class="sku-tip ${tipClass}">${escapeHtml(tipText)}</span></td>
-        </tr>`;
-    }).join('');
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 2000);
+      showToast('已开始下载 ' + name);
+    }, 'image/png');
   }
 
-  function renderSkuUI() {
-    const hasRows = state.rows.length > 0;
+  /* ---------- 事件绑定 ---------- */
+  function pickFile() {
+    if (state.busy) return;
+    fileInput.value = '';
+    fileInput.click();
+  }
 
-    skuEmpty.hidden = state.skuLoading || hasRows;
-    skuLoading.hidden = !state.skuLoading;
-    skuTableScroll.hidden = state.skuLoading || !hasRows;
-
-    if (!state.skuLoading) {
-      renderSkuRows();
+  dropzone.addEventListener('click', pickFile);
+  dropzone.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      pickFile();
     }
-    syncSkuMeta();
-  }
+  });
 
-  function openSkuDialog() {
-    resetSkuState();
-    if (!skuDialog.open) skuDialog.showModal();
+  fileInput.addEventListener('change', function () {
+    var file = fileInput.files && fileInput.files[0];
+    if (file) loadFile(file);
+  });
 
-    window.requestAnimationFrame(() => {
-      if (state.skuOrigin === 'rule') {
-        skuTitle.focus({ preventScroll: true });
-      } else {
-        uploadExcelBtn.focus({ preventScroll: true });
-      }
-    });
-  }
+  btnEncrypt.addEventListener('click', function () {
+    transform('encrypt');
+  });
+  btnDecrypt.addEventListener('click', function () {
+    transform('decrypt');
+  });
+  btnDownload.addEventListener('click', download);
+  btnReupload.addEventListener('click', pickFile);
 
-  function dismissSkuDialog() {
-    const origin = state.skuOrigin;
-    state.skuOrigin = 'page';
+  /* 移动端底部操作栏 */
+  dockEncrypt.addEventListener('click', function () {
+    transform('encrypt');
+  });
+  dockDecrypt.addEventListener('click', function () {
+    transform('decrypt');
+  });
+  dockDownload.addEventListener('click', download);
+  dockUpload.addEventListener('click', pickFile);
 
-    clearSkuTimer();
-    if (skuDialog.open) skuDialog.close();
-    resetSkuState();
-
-    if (origin === 'rule') {
-      openRuleDialog({ fresh: false });
-    } else {
-      openSkuDirectBtn.focus({ preventScroll: true });
+  /* 拖拽上传（整块舞台接收） */
+  var dragDepth = 0;
+  function hasFiles(e) {
+    var types = e.dataTransfer && e.dataTransfer.types;
+    if (!types) return false;
+    for (var i = 0; i < types.length; i++) {
+      if (types[i] === 'Files') return true;
     }
+    return false;
   }
 
-  function handleUploadExcel() {
-    if (state.skuLoading) return;
+  stage.addEventListener('dragenter', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    if (!state.busy) stage.classList.add('is-dragging');
+  });
 
-    clearSkuTimer();
-    state.skuLoading = true;
-    state.skuError = '';
-    state.skuFileName = '';
-    state.rows = [];
-    state.selected = new Set();
-    renderSkuUI();
+  stage.addEventListener('dragover', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
 
-    state.skuTimer = window.setTimeout(() => {
-      state.skuTimer = null;
-      state.skuLoading = false;
-      state.skuFileName = '新旧SKU换图导入_20261229.xlsx';
-      state.rows = SKU_SAMPLE_ROWS.map((row) => ({ ...row }));
-      state.selected = new Set(state.rows.filter((row) => row.importable).map((row) => row.rowNo));
-      renderSkuUI();
-    }, 450);
+  stage.addEventListener('dragleave', function (e) {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) stage.classList.remove('is-dragging');
+  });
+
+  stage.addEventListener('drop', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    stage.classList.remove('is-dragging');
+    var file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+
+  // 避免拖到页面其他区域时浏览器直接打开图片
+  window.addEventListener('dragover', function (e) {
+    if (hasFiles(e)) e.preventDefault();
+  });
+  window.addEventListener('drop', function (e) {
+    if (hasFiles(e)) e.preventDefault();
+  });
+
+  /* ---------- 放大全屏查看 ---------- */
+  var lightbox = document.getElementById('lightbox');
+  var lightboxViewport = document.getElementById('lightboxViewport');
+  var lightboxCanvas = document.getElementById('lightboxCanvas');
+  var lightboxCtx = lightboxCanvas.getContext('2d');
+  var lbTitle = document.getElementById('lightboxTitle');
+  var lbSub = document.getElementById('lightboxSub');
+  var btnView = document.getElementById('btnView');
+  var lbClose = document.getElementById('lbClose');
+  var lbZoomIn = document.getElementById('lbZoomIn');
+  var lbZoomOut = document.getElementById('lbZoomOut');
+  var lbZoomLabel = document.getElementById('lbZoomLabel');
+  var lbFit = document.getElementById('lbFit');
+  var lbActual = document.getElementById('lbActual');
+  var lbFullscreen = document.getElementById('lbFullscreen');
+  var lbFullscreenText = document.getElementById('lbFullscreenText');
+
+  var viewer = {
+    open: false,
+    w: 0,
+    h: 0,
+    scale: 1,
+    fitScale: 1,
+    tx: 0,
+    ty: 0,
+    manual: false
+  };
+  var activePointers = {};
+  var dragState = null;
+  var pinchStartDist = 0;
+  var pinchStartScale = 1;
+
+  var VIEWER_MIN_SCALE = 0.02;
+  var VIEWER_MAX_SCALE = 16;
+  var VIEWER_FIT_PAD_X = 48;
+  var VIEWER_FIT_PAD_Y = 152;
+
+  function clampViewerScale(value) {
+    var min = Math.min(viewer.fitScale, VIEWER_MIN_SCALE * 2);
+    return Math.max(min, Math.min(VIEWER_MAX_SCALE, value));
   }
 
-  function handleRowToggle(checkbox) {
-    const rowNo = Number(checkbox.dataset.rowToggle);
-    const row = state.rows.find((item) => item.rowNo === rowNo);
-    if (!row || !row.importable) {
-      checkbox.checked = false;
+  function applyViewerTransform() {
+    lightboxCanvas.style.transform =
+      'translate(' + viewer.tx + 'px, ' + viewer.ty + 'px) scale(' + viewer.scale + ')';
+    lbZoomLabel.textContent = Math.round(viewer.scale * 100) + '%';
+  }
+
+  function fitViewer() {
+    if (!viewer.w || !viewer.h) return;
+    var vw = lightboxViewport.clientWidth || window.innerWidth;
+    var vh = lightboxViewport.clientHeight || window.innerHeight;
+    var availW = Math.max(80, vw - VIEWER_FIT_PAD_X);
+    var availH = Math.max(80, vh - VIEWER_FIT_PAD_Y);
+    viewer.fitScale = Math.min(1, availW / viewer.w, availH / viewer.h);
+    viewer.fitScale = Math.max(viewer.fitScale, VIEWER_MIN_SCALE);
+    viewer.scale = viewer.fitScale;
+    viewer.tx = (vw - viewer.w * viewer.scale) / 2;
+    viewer.ty = (vh - viewer.h * viewer.scale) / 2;
+    viewer.manual = false;
+    applyViewerTransform();
+  }
+
+  function zoomViewerAt(clientX, clientY, targetScale) {
+    var rect = lightboxViewport.getBoundingClientRect();
+    var px = clientX - rect.left;
+    var py = clientY - rect.top;
+    var next = clampViewerScale(targetScale);
+    if (next === viewer.scale) return;
+    var cx = (px - viewer.tx) / viewer.scale;
+    var cy = (py - viewer.ty) / viewer.scale;
+    viewer.scale = next;
+    viewer.tx = px - cx * next;
+    viewer.ty = py - cy * next;
+    viewer.manual = true;
+    applyViewerTransform();
+  }
+
+  function zoomViewerCenter(factor) {
+    var rect = lightboxViewport.getBoundingClientRect();
+    zoomViewerAt(rect.left + rect.width / 2, rect.top + rect.height / 2, viewer.scale * factor);
+  }
+
+  function showViewerAtActualSize() {
+    var rect = lightboxViewport.getBoundingClientRect();
+    zoomViewerAt(rect.left + rect.width / 2, rect.top + rect.height / 2, 1);
+  }
+
+  function openLightbox() {
+    if (state.busy || state.status === 'empty') return;
+    viewer.w = canvas.width;
+    viewer.h = canvas.height;
+    lightboxCanvas.width = viewer.w;
+    lightboxCanvas.height = viewer.h;
+    lightboxCanvas.style.width = viewer.w + 'px';
+    lightboxCanvas.style.height = viewer.h + 'px';
+    lightboxCtx.clearRect(0, 0, viewer.w, viewer.h);
+    lightboxCtx.drawImage(canvas, 0, 0);
+
+    lbTitle.textContent = state.fileName;
+    lbSub.textContent =
+      STATUS_LABEL[state.status] + ' · ' + viewer.w + ' × ' + viewer.h + ' · ' + formatBytes(state.fileSize);
+
+    activePointers = {};
+    dragState = null;
+    lightbox.hidden = false;
+    document.body.classList.add('lightbox-open');
+    viewer.open = true;
+    lightboxViewport.classList.remove('is-dragging');
+    fitViewer();
+    lbClose.focus();
+  }
+
+  function closeLightbox() {
+    if (!viewer.open) return;
+    if (document.fullscreenElement === lightbox && document.exitFullscreen) {
+      document.exitFullscreen().catch(function () {});
+    }
+    viewer.open = false;
+    lightbox.hidden = true;
+    document.body.classList.remove('lightbox-open');
+    activePointers = {};
+    dragState = null;
+    lightboxViewport.classList.remove('is-dragging');
+    if (btnView && btnView.focus) btnView.focus();
+  }
+
+  function syncFullscreenText() {
+    lbFullscreenText.textContent = document.fullscreenElement === lightbox ? '退出全屏' : '全屏';
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement === lightbox) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
       return;
     }
-    if (checkbox.checked) {
-      state.selected.add(rowNo);
+    if (lightbox.requestFullscreen) {
+      lightbox.requestFullscreen().catch(function () {
+        showToast('当前浏览器不支持网页全屏，可直接在遮罩层中查看', true);
+      });
     } else {
-      state.selected.delete(rowNo);
+      showToast('当前浏览器不支持网页全屏，可直接在遮罩层中查看', true);
     }
-    syncSkuMeta();
   }
 
-  function removeSelectedRows() {
-    const selected = selectedValidRows();
-    if (!selected.length) return;
-
-    state.rows = state.rows.filter((row) => !(row.importable && state.selected.has(row.rowNo)));
-    state.selected = new Set();
-    renderSkuUI();
-    uploadExcelBtn.focus({ preventScroll: true });
+  function pointerDistance(a, b) {
+    var dx = a.x - b.x;
+    var dy = a.y - b.y;
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
-  function handleSkuConfirm() {
-    const selected = selectedValidRows();
-    if (!selected.length) return;
-
-    const count = selected.length;
-    const origin = state.skuOrigin;
-    state.skuOrigin = 'page';
-
-    clearSkuTimer();
-    if (skuDialog.open) skuDialog.close();
-    resetSkuState();
-
-    if (origin === 'rule' && ruleDialog.open) {
-      ruleDialog.close();
+  btnView.addEventListener('click', function (e) {
+    e.stopPropagation();
+    openLightbox();
+  });
+  canvas.addEventListener('click', openLightbox);
+  canvas.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openLightbox();
     }
-    resetRuleState();
+  });
 
-    state.stagedCount += count;
-    if (batchStagedMeta) batchStagedMeta.textContent = `已暂存 ${state.stagedCount} 行`;
-    if (pendingStat) pendingStat.textContent = String(state.stagedCount);
+  lbClose.addEventListener('click', closeLightbox);
+  lbZoomIn.addEventListener('click', function () {
+    zoomViewerCenter(1.25);
+  });
+  lbZoomOut.addEventListener('click', function () {
+    zoomViewerCenter(0.8);
+  });
+  lbFit.addEventListener('click', fitViewer);
+  lbActual.addEventListener('click', showViewerAtActualSize);
+  lbFullscreen.addEventListener('click', toggleFullscreen);
 
-    if (origin === 'rule') {
-      openRuleBtn.focus({ preventScroll: true });
+  lightboxViewport.addEventListener('pointerdown', function (e) {
+    if (!viewer.open) return;
+    activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    try {
+      lightboxViewport.setPointerCapture(e.pointerId);
+    } catch (err) {
+      /* 忽略指针捕获失败 */
+    }
+    var ids = Object.keys(activePointers);
+    if (ids.length === 1) {
+      dragState = { x: e.clientX, y: e.clientY, tx: viewer.tx, ty: viewer.ty };
+      lightboxViewport.classList.add('is-dragging');
     } else {
-      openSkuDirectBtn.focus({ preventScroll: true });
+      dragState = null;
+      var p1 = activePointers[ids[0]];
+      var p2 = activePointers[ids[1]];
+      pinchStartDist = pointerDistance(p1, p2) || 1;
+      pinchStartScale = viewer.scale;
     }
+  });
 
-    showToast(`已暂存 ${count} 行 SKU 换图，提交时才会登记素材`, 'success');
-  }
-
-  function openImagePreview(row) {
-    if (!row.fileName) return;
-
-    previewSubtitle.textContent = `${row.fileName} · 商品 ${row.productId} · 新 SKU ${row.newSkuId}`;
-    previewStage.className = `preview-stage ${row.tone}`;
-    previewStage.innerHTML = `<svg class="product-art" viewBox="0 0 80 80" role="img" aria-label="${escapeHtml(row.fileName)}"><use href="#art-bag"></use></svg>`;
-
-    if (!previewDialog.open) previewDialog.showModal();
-    window.requestAnimationFrame(() => {
-      previewTitle.focus({ preventScroll: true });
-    });
-  }
-
-  function closeImagePreview() {
-    if (previewDialog.open) previewDialog.close();
-  }
-
-  function bindSkuEvents() {
-    closeSkuBtn.addEventListener('click', dismissSkuDialog);
-    cancelSkuBtn.addEventListener('click', dismissSkuDialog);
-    confirmSkuBtn.addEventListener('click', handleSkuConfirm);
-    uploadExcelBtn.addEventListener('click', handleUploadExcel);
-    removeSelectedBtn.addEventListener('click', removeSelectedRows);
-    downloadTemplateBtn.addEventListener('click', downloadTemplate);
-    openSkuDirectBtn.addEventListener('click', () => {
-      state.skuOrigin = 'page';
-      openSkuDialog();
-    });
-
-    skuDialog.addEventListener('cancel', (event) => {
-      event.preventDefault();
-      dismissSkuDialog();
-    });
-
-    skuTableBody.addEventListener('change', (event) => {
-      const checkbox = event.target.closest('input[data-row-toggle]');
-      if (!checkbox) return;
-      handleRowToggle(checkbox);
-    });
-
-    skuTableBody.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-preview-no]');
-      if (!button) return;
-      const row = state.rows.find((item) => item.rowNo === Number(button.dataset.previewNo));
-      if (row) openImagePreview(row);
-    });
-
-    closePreviewBtn.addEventListener('click', closeImagePreview);
-    previewDoneBtn.addEventListener('click', closeImagePreview);
-
-    previewDialog.addEventListener('cancel', (event) => {
-      event.preventDefault();
-      closeImagePreview();
-    });
-  }
-
-  /* ------------------------------------------------------------
-     Local Excel template (.xlsx) generation
-     ------------------------------------------------------------ */
-
-  const CRC_TABLE = (() => {
-    const table = new Uint32Array(256);
-    for (let index = 0; index < 256; index += 1) {
-      let value = index;
-      for (let bit = 0; bit < 8; bit += 1) {
-        value = (value & 1) ? (0xEDB88320 ^ (value >>> 1)) : (value >>> 1);
-      }
-      table[index] = value >>> 0;
+  lightboxViewport.addEventListener('pointermove', function (e) {
+    if (!viewer.open || !activePointers[e.pointerId]) return;
+    activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(activePointers);
+    if (ids.length >= 2) {
+      var p1 = activePointers[ids[0]];
+      var p2 = activePointers[ids[1]];
+      var dist = pointerDistance(p1, p2) || 1;
+      var midX = (p1.x + p2.x) / 2;
+      var midY = (p1.y + p2.y) / 2;
+      zoomViewerAt(midX, midY, pinchStartScale * (dist / pinchStartDist));
+      return;
     }
-    return table;
-  })();
-
-  function crc32(bytes) {
-    let crc = 0xFFFFFFFF;
-    for (let index = 0; index < bytes.length; index += 1) {
-      crc = CRC_TABLE[(crc ^ bytes[index]) & 0xFF] ^ (crc >>> 8);
+    if (dragState) {
+      viewer.tx = dragState.tx + (e.clientX - dragState.x);
+      viewer.ty = dragState.ty + (e.clientY - dragState.y);
+      viewer.manual = true;
+      applyViewerTransform();
     }
-    return (crc ^ 0xFFFFFFFF) >>> 0;
+  });
+
+  function endViewerPointer(e) {
+    if (!activePointers[e.pointerId]) return;
+    delete activePointers[e.pointerId];
+    try {
+      lightboxViewport.releasePointerCapture(e.pointerId);
+    } catch (err) {
+      /* 忽略释放失败 */
+    }
+    var ids = Object.keys(activePointers);
+    if (ids.length === 1) {
+      var p = activePointers[ids[0]];
+      dragState = { x: p.x, y: p.y, tx: viewer.tx, ty: viewer.ty };
+    } else {
+      dragState = null;
+      lightboxViewport.classList.remove('is-dragging');
+    }
   }
 
-  function buildZip(files) {
-    const encoder = new TextEncoder();
-    const now = new Date();
-    const dosTime = ((now.getHours() & 0x1F) << 11)
-      | ((now.getMinutes() & 0x3F) << 5)
-      | (Math.floor(now.getSeconds() / 2) & 0x1F);
-    const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7F) << 9)
-      | (((now.getMonth() + 1) & 0x0F) << 5)
-      | (now.getDate() & 0x1F);
+  lightboxViewport.addEventListener('pointerup', endViewerPointer);
+  lightboxViewport.addEventListener('pointercancel', endViewerPointer);
 
-    const localParts = [];
-    const centralParts = [];
-    let offset = 0;
+  lightboxViewport.addEventListener('dblclick', function (e) {
+    if (!viewer.open) return;
+    var zoomedIn = viewer.manual && viewer.scale > viewer.fitScale * 1.01;
+    if (zoomedIn) {
+      fitViewer();
+    } else {
+      zoomViewerAt(e.clientX, e.clientY, Math.max(1, viewer.fitScale * 2));
+    }
+  });
 
-    files.forEach((file) => {
-      const nameBytes = encoder.encode(file.name);
-      const dataBytes = typeof file.content === 'string' ? encoder.encode(file.content) : file.content;
-      const crc = crc32(dataBytes);
+  lightboxViewport.addEventListener(
+    'wheel',
+    function (e) {
+      if (!viewer.open) return;
+      e.preventDefault();
+      var factor = Math.exp(-e.deltaY * 0.0015);
+      factor = Math.max(0.5, Math.min(2, factor));
+      zoomViewerAt(e.clientX, e.clientY, viewer.scale * factor);
+    },
+    { passive: false }
+  );
 
-      const local = new Uint8Array(30 + nameBytes.length);
-      const localView = new DataView(local.buffer);
-      localView.setUint32(0, 0x04034B50, true);
-      localView.setUint16(4, 20, true);
-      localView.setUint16(6, 0x0800, true);
-      localView.setUint16(8, 0, true);
-      localView.setUint16(10, dosTime, true);
-      localView.setUint16(12, dosDate, true);
-      localView.setUint32(14, crc, true);
-      localView.setUint32(18, dataBytes.length, true);
-      localView.setUint32(22, dataBytes.length, true);
-      localView.setUint16(26, nameBytes.length, true);
-      localView.setUint16(28, 0, true);
-      local.set(nameBytes, 30);
+  document.addEventListener('keydown', function (e) {
+    if (!viewer.open) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeLightbox();
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      zoomViewerCenter(1.25);
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      zoomViewerCenter(0.8);
+    } else if (e.key === '0') {
+      e.preventDefault();
+      fitViewer();
+    } else if (e.key === '1') {
+      e.preventDefault();
+      showViewerAtActualSize();
+    } else if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      toggleFullscreen();
+    }
+  });
 
-      localParts.push(local, dataBytes);
+  document.addEventListener('fullscreenchange', function () {
+    syncFullscreenText();
+    if (viewer.open && !viewer.manual) fitViewer();
+  });
 
-      const central = new Uint8Array(46 + nameBytes.length);
-      const centralView = new DataView(central.buffer);
-      centralView.setUint32(0, 0x02014B50, true);
-      centralView.setUint16(4, 20, true);
-      centralView.setUint16(6, 20, true);
-      centralView.setUint16(8, 0x0800, true);
-      centralView.setUint16(10, 0, true);
-      centralView.setUint16(12, dosTime, true);
-      centralView.setUint16(14, dosDate, true);
-      centralView.setUint32(16, crc, true);
-      centralView.setUint32(20, dataBytes.length, true);
-      centralView.setUint32(24, dataBytes.length, true);
-      centralView.setUint16(28, nameBytes.length, true);
-      centralView.setUint16(30, 0, true);
-      centralView.setUint16(32, 0, true);
-      centralView.setUint16(34, 0, true);
-      centralView.setUint16(36, 0, true);
-      centralView.setUint32(38, 0, true);
-      centralView.setUint32(42, offset, true);
-      central.set(nameBytes, 46);
+  window.addEventListener('resize', function () {
+    if (viewer.open && !viewer.manual) fitViewer();
+  });
 
-      centralParts.push(central);
-      offset += local.length + dataBytes.length;
-    });
-
-    const centralOffset = offset;
-    const centralSize = centralParts.reduce((total, part) => total + part.length, 0);
-
-    const eocd = new Uint8Array(22);
-    const eocdView = new DataView(eocd.buffer);
-    eocdView.setUint32(0, 0x06054B50, true);
-    eocdView.setUint16(4, 0, true);
-    eocdView.setUint16(6, 0, true);
-    eocdView.setUint16(8, files.length, true);
-    eocdView.setUint16(10, files.length, true);
-    eocdView.setUint32(12, centralSize, true);
-    eocdView.setUint32(16, centralOffset, true);
-    eocdView.setUint16(20, 0, true);
-
-    return new Blob([...localParts, ...centralParts, eocd], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-  }
-
-  function buildTemplateWorkbook() {
-    const rows = [
-      ['商品ID', '旧SKU ID', '新SKU ID', '命名'],
-      ['698741235601', '884109', '884210', '冰雾蓝-白'],
-      ['698741235601', '884109', '884211', '冰雾蓝-黑'],
-      ['698741235601', '884110', '884212', '云杉绿-白'],
-    ];
-    const columns = ['A', 'B', 'C', 'D'];
-    const sheetRows = rows.map((cells, rowIndex) => {
-      const rowNumber = rowIndex + 1;
-      const xmlCells = cells.map((value, columnIndex) => {
-        const ref = `${columns[columnIndex]}${rowNumber}`;
-        return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(value)}</t></is></c>`;
-      }).join('');
-      return `<row r="${rowNumber}">${xmlCells}</row>`;
-    }).join('');
-
-    const files = [
-      {
-        name: '[Content_Types].xml',
-        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-          + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-          + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-          + '<Default Extension="xml" ContentType="application/xml"/>'
-          + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-          + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-          + '</Types>',
-      },
-      {
-        name: '_rels/.rels',
-        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-          + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-          + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
-          + '</Relationships>',
-      },
-      {
-        name: 'xl/workbook.xml',
-        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-          + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-          + '<sheets><sheet name="换图导入" sheetId="1" r:id="rId1"/></sheets>'
-          + '</workbook>',
-      },
-      {
-        name: 'xl/_rels/workbook.xml.rels',
-        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-          + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-          + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-          + '</Relationships>',
-      },
-      {
-        name: 'xl/worksheets/sheet1.xml',
-        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-          + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-          + '<cols><col min="1" max="1" width="16" customWidth="1"/><col min="2" max="3" width="12" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/></cols>'
-          + `<sheetData>${sheetRows}</sheetData>`
-          + '</worksheet>',
-      },
-    ];
-
-    return buildZip(files);
-  }
-
-  function downloadTemplate() {
-    const blob = buildTemplateWorkbook();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = '新旧SKU换图导入模板.xlsx';
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-    showToast('已下载模板：新旧SKU换图导入模板.xlsx', 'success');
-  }
-
-  /* ------------------------------------------------------------
-     Boot
-     ------------------------------------------------------------ */
-
-  function init() {
-    [ruleTitle, skuTitle, previewTitle].forEach((heading) => {
-      heading.tabIndex = -1;
-    });
-
-    bindRuleEvents();
-    bindSkuEvents();
-    resetRuleState();
-    resetSkuState();
-    openRuleDialog({ fresh: true });
-  }
-
-  init();
+  /* 初始化 */
+  render();
 })();

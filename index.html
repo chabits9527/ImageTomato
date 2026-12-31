@@ -1,663 +1,226 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>素材上线 · 从共享目录生成</title>
-  <link rel="stylesheet" href="./styles.css" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>ImageTomato · 图片加密与解密</title>
+<link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Inline icon family: one outline set, 24px grid, inherited stroke -->
-  <svg class="svg-sprite" width="0" height="0" aria-hidden="true" focusable="false">
-    <defs>
-      <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></symbol>
-      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9.5Z"/></symbol>
-      <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V11"/><path d="M4 19.5 6.5 11h15L19 19.5H4Z"/></symbol>
-      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4"/></symbol>
-      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m5 17 4.5-4 3.5 3 2.5-2.5 3.5 3.5"/></symbol>
-      <symbol id="i-image-check" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 2-2 4 4"/><path d="m15.5 8.5 1.5 1.5 2.5-3"/></symbol>
-      <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M9.5 10v9"/></symbol>
-      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 19h16"/></symbol>
-      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
-      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-      <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></symbol>
-      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h15"/><path d="m15 4 4 4-4 4"/><path d="M20 16H5"/><path d="m9 12-4 4 4 4"/></symbol>
-      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></symbol>
-      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 6 6"/></symbol>
-      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
-      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-3.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.7 3.5L20 15"/><path d="M20 20v-5h-5"/></symbol>
-      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 6.8"/></symbol>
-      <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.7 2.7L16 9"/></symbol>
-      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3.2 19.5h17.6L12 4Z"/><path d="M12 9.5v4.5"/><path d="M12 17h.01"/></symbol>
-      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.5h.01"/></symbol>
-      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 10a6 6 0 1 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 14 6 10Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0"/></symbol>
-      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
-      <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5V4Z"/><path d="M8 4v6h8V4"/><path d="M8 20v-6h8v6"/></symbol>
-      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></symbol>
-      <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 14h17"/><path d="M7 17h.01M10.5 17h.01"/></symbol>
-      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13.5 6.5 5h11L20 13.5V19H4v-5.5Z"/><path d="M4 13.5h4.5l1.2 2.2h4.6l1.2-2.2H20"/></symbol>
-      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
-      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
-      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/></symbol>
-      <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6M12 10v8"/></symbol>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2.6"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2.6"/><path d="M8 10.5V7.8a4 4 0 0 1 7.6-1.7"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 11.5 12 16l4.5-4.5"/><path d="M5 19.5h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5"/><path d="M7.5 9.5 12 5l4.5 4.5"/><path d="M5 19.5h14"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 5.8v5.1c0 4.4 2.9 7.8 7 9.6 4.1-1.8 7-5.2 7-9.6V5.8L12 3Z"/><path d="m9 11.8 2.1 2.1 4-4.1"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="9.6" r="1.5"/><path d="m4.5 17.5 4.6-4.3 3.4 3.1 2.7-2.5 4.3 3.9"/></symbol>
+  <symbol id="i-image-plus" viewBox="0 0 24 24"><path d="M20.5 12.5v5a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5V7A2.5 2.5 0 0 1 6 4.5h6.5"/><circle cx="8.8" cy="9.4" r="1.5"/><path d="m4 17.6 4.4-4.1 3.3 3 2.5-2.3 4.5 4"/><path d="M19 3v6"/><path d="M16 6h6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.8v5"/><circle cx="12" cy="16.2" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19 7.5"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14.5 4.5h5v5"/><path d="M19.5 4.5 13 11"/><path d="M9.5 19.5h-5v-5"/><path d="M4.5 19.5 11 13"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.4 15.4 4.1 4.1"/><path d="M10.8 8v5.6"/><path d="M8 10.8h5.6"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.4 15.4 4.1 4.1"/><path d="M8 10.8h5.6"/></symbol>
+</svg>
 
-      <!-- Product artwork for prototype thumbnails (generic sample item) -->
-      <symbol id="art-bag" viewBox="0 0 80 80">
-        <ellipse cx="40" cy="71" rx="22" ry="3.6" fill="rgba(25, 42, 68, 0.13)"/>
-        <path d="M28 24c0-10 24-10 24 0" fill="none" stroke="var(--art-strap)" stroke-width="4" stroke-linecap="round"/>
-        <path d="M23 25c8-6 26-6 34 0l5 38c-14 4.5-30 4.5-44 0l5-38Z" fill="var(--art-main)" stroke="var(--art-stroke)" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M24.5 42c10 4 21 4 31 0" fill="none" stroke="var(--art-detail)" stroke-width="1.4" stroke-linecap="round"/>
-        <path d="M31 27.5c6-3.2 12-3.2 18 0" fill="none" stroke="var(--art-detail)" stroke-width="1.4" stroke-linecap="round"/>
-        <rect x="30" y="49.5" width="20" height="11.5" rx="4" fill="var(--art-pocket)" stroke="var(--art-stroke)" stroke-width="1.3"/>
-        <path d="M35 31v5.5M45 31v5.5" fill="none" stroke="var(--art-detail)" stroke-width="1.4" stroke-linecap="round"/>
-        <path d="M18.5 44l3.5 1M61.5 44l-3.5 1" fill="none" stroke="var(--art-strap)" stroke-width="2" stroke-linecap="round"/>
-      </symbol>
-    </defs>
-  </svg>
-
-  <div class="app-shell" id="appShell">
-    <aside class="sidebar" aria-label="主导航">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
-        <div class="brand-copy">
-          <strong>素材中台</strong>
-          <small>内容运营工作台</small>
-        </div>
-      </div>
-      <nav class="side-nav" aria-label="功能导航">
-        <p class="nav-label">内容运营</p>
-        <a class="nav-item" href="#approval" data-nav="素材审批">
-          <svg class="icon od-icon"><use href="#i-image-check"></use></svg><span>素材审批</span>
-        </a>
-        <a class="nav-item is-active" href="#publish" aria-current="page" data-nav="素材上线">
-          <svg class="icon od-icon"><use href="#i-layers"></use></svg><span>素材上线</span><span class="nav-count">4</span>
-        </a>
-        <a class="nav-item" href="#library" data-nav="素材库">
-          <svg class="icon od-icon"><use href="#i-folder"></use></svg><span>素材库</span>
-        </a>
-        <a class="nav-item" href="#templates" data-nav="模板设计">
-          <svg class="icon od-icon"><use href="#i-image"></use></svg><span>模板设计</span>
-        </a>
-        <p class="nav-label">商品运营</p>
-        <a class="nav-item" href="#goods" data-nav="商品库">
-          <svg class="icon od-icon"><use href="#i-drive"></use></svg><span>商品库</span>
-        </a>
-        <a class="nav-item" href="#price" data-nav="价盘管理">
-          <svg class="icon od-icon"><use href="#i-table"></use></svg><span>价盘管理</span>
-        </a>
-      </nav>
-      <div class="sidebar-foot">
-        <div class="sync-card">
-          <span class="status-dot is-success" aria-hidden="true"></span>
-          <div class="sync-copy">
-            <strong>共享盘连接正常</strong>
-            <small>最近同步 2 分钟前</small>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <div class="app-main">
-      <header class="topbar">
-        <div class="topbar-crumb">
-          <span>素材中心</span><span class="crumb-sep" aria-hidden="true">/</span><strong>素材上线 v2</strong>
-        </div>
-        <div class="topbar-right">
-          <button class="icon-button" type="button" aria-label="通知">
-            <svg class="icon od-icon"><use href="#i-bell"></use></svg>
-            <span class="notify-dot" aria-hidden="true"></span>
-          </button>
-          <span class="topbar-divider" aria-hidden="true"></span>
-          <div class="account">
-            <span class="avatar" aria-hidden="true">林</span>
-            <div class="account-copy"><strong>林晓</strong><small>素材运营</small></div>
-          </div>
-        </div>
-      </header>
-
-      <main class="page-scroll">
-        <div class="page-inner">
-          <section class="hero-card" aria-label="工单概览">
-            <div class="hero-layout">
-              <div class="hero-main">
-                <div class="hero-top-left">
-                  <nav class="hero-crumb" aria-label="面包屑"><span>素材审批</span><span aria-hidden="true">/</span><span>素材上线</span></nav>
-                  <span class="task-pill">MP-20261229-0186</span>
-                </div>
-                <h1 class="hero-title">冬季轻户外系列 · 素材上线</h1>
-                <div class="hero-meta">
-                  <span class="status-chip success"><span class="chip-dot" aria-hidden="true"></span>法务已通过</span>
-                  <span class="status-chip info">图片复核 18 / 18</span>
-                  <span class="hero-meta-text"><span>悦行旗舰店</span><span class="meta-sep" aria-hidden="true">·</span><span>商品主图 / SKU图</span></span>
-                </div>
-              </div>
-              <div class="hero-side">
-                <div class="hero-actions">
-                  <button class="btn btn-small" type="button">
-                    <svg class="icon od-icon"><use href="#i-arrow-left"></use></svg>返回列表
-                  </button>
-                </div>
-                <div class="batch-block">
-                  <span class="batch-label">上线批次</span>
-                  <div class="batch-row">
-                    <span class="batch-current"><span class="batch-dot" aria-hidden="true"></span>新建批次 · 当前编辑</span>
-                    <span class="batch-meta" id="batchStagedMeta">已暂存 0 行</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="workspace-card" aria-label="发布工作台">
-            <div class="program-tabs" role="tablist" aria-label="发布程序">
-              <button class="program-tab is-active" type="button" role="tab" aria-selected="true">
-                <span class="tab-icon" aria-hidden="true"><svg class="icon od-icon"><use href="#i-image-check"></use></svg></span>
-                <span class="tab-copy">
-                  <strong class="tab-title">商品主图 / SKU图</strong>
-                  <small>按商品行替换图片</small>
-                </span>
-                <span class="tab-current">当前</span>
-              </button>
-              <button class="program-tab" type="button" role="tab" aria-selected="false">
-                <span class="tab-icon" aria-hidden="true"><svg class="icon od-icon"><use href="#i-layers"></use></svg></span>
-                <span class="tab-copy">
-                  <strong class="tab-title">11图 / 34图</strong>
-                  <small>主图轮播与详情图</small>
-                </span>
-              </button>
-              <button class="program-tab" type="button" role="tab" aria-selected="false">
-                <span class="tab-icon" aria-hidden="true"><svg class="icon od-icon"><use href="#i-copy"></use></svg></span>
-                <span class="tab-copy">
-                  <strong class="tab-title">推广素材 · 复制</strong>
-                  <small>复制创意并覆盖</small>
-                </span>
-              </button>
-            </div>
-
-            <div class="workbench">
-              <div class="workbench-head">
-                <div class="workbench-title">
-                  <div class="wb-title-row">
-                    <h2>商品主图 / SKU图 · 上线清单</h2>
-                    <span class="count-pill">5 行</span>
-                    <span class="edit-pill">编辑中</span>
-                  </div>
-                  <p>一行 = 商品 ID + 图片类型（SKU 图需 SKU ID）+ 图片位置 + 发布模式。确认图片后提交，由 RPA 在千牛后台替换。</p>
-                </div>
-                <div class="workbench-head-meta">
-                  <span class="mini-stat"><span>已选商品行</span><strong>5</strong></span>
-                  <span class="mini-stat"><span>待登记图片</span><strong id="pendingStat">0</strong></span>
-                </div>
-              </div>
-
-              <div class="page-toolbar" role="group" aria-label="上线清单工具">
-                <div class="page-toolbar-left">
-                  <button class="btn btn-small btn-primary" type="button">
-                    <svg class="icon od-icon"><use href="#i-plus"></use></svg>新建商品行
-                  </button>
-                  <div class="toolbar-group" role="group" aria-label="行操作">
-                    <button class="group-btn" type="button"><svg class="icon od-icon"><use href="#i-trash"></use></svg>移除选中</button>
-                    <button class="group-btn" type="button" disabled><svg class="icon od-icon"><use href="#i-undo"></use></svg>撤销移除</button>
-                  </div>
-                  <span class="toolbar-divider" aria-hidden="true"></span>
-                  <div class="toolbar-group" role="group" aria-label="素材生成工具">
-                    <button class="group-btn group-btn-accent" type="button" id="openRuleBtn" aria-label="从共享目录生成，未识别到？">
-                      <span class="btn-spinner" aria-hidden="true"></span>
-                      <svg class="icon od-icon btn-leading-icon"><use href="#i-folder"></use></svg>
-                      <span id="ruleTriggerLabel">未识别到？</span>
-                    </button>
-                    <button class="group-btn" type="button"><svg class="icon od-icon"><use href="#i-refresh"></use></svg>从工单素材生成</button>
-                  </div>
-                </div>
-                <div class="page-toolbar-right">
-                  <button class="btn btn-small btn-accent" type="button" id="openSkuDirectBtn">
-                    <svg class="icon od-icon"><use href="#i-swap"></use></svg>新旧SKU换图导入
-                  </button>
-                </div>
-              </div>
-
-              <div class="table-wrap">
-                <table class="rows-table" aria-label="商品主图与 SKU 图上线清单">
-                  <thead>
-                    <tr>
-                      <th class="col-check"><input type="checkbox" aria-label="选择全部商品行" checked /></th>
-                      <th>商品 ID / 名称</th>
-                      <th>图片类型</th>
-                      <th>SKU ID</th>
-                      <th>图片位置</th>
-                      <th>当前图片素材</th>
-                      <th>发布模式</th>
-                      <th>识别与登记状态</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td class="col-check"><input type="checkbox" aria-label="选择商品行" checked /></td>
-                      <td><div class="product-cell"><span class="row-thumb tone-ice"><svg class="product-art" viewBox="0 0 80 80" role="img" aria-label="轻量徒步登山包 22L"><use href="#art-bag"></use></svg></span><div class="product-copy"><strong>轻量徒步登山包 22L</strong><small>698741235601</small></div></div></td>
-                      <td><span class="type-tag tag-main">主图</span></td>
-                      <td class="cell-muted">—</td>
-                      <td>第 1 张 · 白底图</td>
-                      <td><span class="asset-name"><svg class="icon od-icon"><use href="#i-image"></use></svg>短-1.jpg</span></td>
-                      <td>替换图片</td>
-                      <td><span class="status-chip success"><span class="chip-dot" aria-hidden="true"></span>已识别</span></td>
-                    </tr>
-                    <tr>
-                      <td class="col-check"><input type="checkbox" aria-label="选择商品行" checked /></td>
-                      <td><div class="product-cell"><span class="row-thumb tone-ice"><svg class="product-art" viewBox="0 0 80 80" role="img" aria-label="轻量徒步登山包 22L"><use href="#art-bag"></use></svg></span><div class="product-copy"><strong>轻量徒步登山包 22L</strong><small>698741235601</small></div></div></td>
-                      <td><span class="type-tag tag-main">主图</span></td>
-                      <td class="cell-muted">—</td>
-                      <td>第 2 张 · 场景图</td>
-                      <td><span class="asset-name"><svg class="icon od-icon"><use href="#i-image"></use></svg>长-1.jpg</span></td>
-                      <td>替换图片</td>
-                      <td><span class="status-chip success"><span class="chip-dot" aria-hidden="true"></span>已识别</span></td>
-                    </tr>
-                    <tr>
-                      <td class="col-check"><input type="checkbox" aria-label="选择商品行" checked /></td>
-                      <td><div class="product-cell"><span class="row-thumb tone-ice"><svg class="product-art" viewBox="0 0 80 80" role="img" aria-label="冰雾蓝款轻量徒步登山包"><use href="#art-bag"></use></svg></span><div class="product-copy"><strong>轻量徒步登山包 22L</strong><small>698741235601</small></div></div></td>
-                      <td><span class="type-tag tag-sku">SKU图</span></td>
-                      <td>884109</td>
-                      <td>冰雾蓝 · 第 1 张</td>
-                      <td><span class="asset-name"><svg class="icon od-icon"><use href="#i-image"></use></svg>884109-白.jpg</span></td>
-                      <td>替换图片</td>
-                      <td><span class="status-chip success"><span class="chip-dot" aria-hidden="true"></span>已识别</span></td>
-                    </tr>
-                    <tr>
-                      <td class="col-check"><input type="checkbox" aria-label="选择商品行" checked /></td>
-                      <td><div class="product-cell"><span class="row-thumb tone-ink"><svg class="product-art" viewBox="0 0 80 80" role="img" aria-label="曜石黑款轻量徒步登山包"><use href="#art-bag"></use></svg></span><div class="product-copy"><strong>轻量徒步登山包 22L</strong><small>698741235601</small></div></div></td>
-                      <td><span class="type-tag tag-sku">SKU图</span></td>
-                      <td>884110</td>
-                      <td>曜石黑 · 第 1 张</td>
-                      <td><span class="asset-name"><svg class="icon od-icon"><use href="#i-image"></use></svg>884110-白.jpg</span></td>
-                      <td>替换图片</td>
-                      <td><span class="status-chip warning"><span class="chip-dot" aria-hidden="true"></span>待补全</span></td>
-                    </tr>
-                    <tr>
-                      <td class="col-check"><input type="checkbox" aria-label="选择商品行" checked /></td>
-                      <td><div class="product-cell"><span class="row-thumb tone-pine"><svg class="product-art" viewBox="0 0 80 80" role="img" aria-label="雾松绿款轻量徒步登山包"><use href="#art-bag"></use></svg></span><div class="product-copy"><strong>轻量徒步登山包 22L</strong><small>698741235601</small></div></div></td>
-                      <td><span class="type-tag tag-sku">SKU图</span></td>
-                      <td>884111</td>
-                      <td>雾松绿 · 第 1 张</td>
-                      <td><span class="asset-name"><svg class="icon od-icon"><use href="#i-image"></use></svg>884111-白.jpg</span></td>
-                      <td>替换图片</td>
-                      <td><span class="status-chip neutral"><span class="chip-dot" aria-hidden="true"></span>待替换</span></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <div class="workbench-foot">
-                <span class="workbench-foot-note">提交后由 RPA 按行替换；提交前素材只暂存在当前页面。</span>
-                <div class="workbench-foot-right">
-                  <span class="foot-count">已选 <strong>5</strong> / 5 行</span>
-                  <button class="btn btn-small" type="button">保存草稿</button>
-                  <button class="btn btn-primary btn-small" type="button">提交上线任务</button>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      </main>
+<div class="page">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32">
+          <path d="M16.6 9.2c-.4-1.5-1.7-2.6-3.4-2.9.7 1.2.9 2.2.8 3.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+          <path d="M10.6 8.6c1.7-.7 3.5-.5 5.2.3 1.7-.9 3.6-1 5.4-.2-1.2 1-2.7 1.4-4.2 1.1l-1.2-.3-1.1.4c-1.4.4-2.9.1-4.1-.7-.1-.3 0-.5 0-.6Z" fill="#fff" opacity=".95"/>
+          <circle cx="16" cy="18.6" r="8.4" fill="#fff"/>
+          <ellipse cx="12.6" cy="16.2" rx="1.6" ry="2.1" fill="#FFD9CF" transform="rotate(-24 12.6 16.2)"/>
+        </svg>
+      </span>
+      <span class="brand-name">ImageTomato</span>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-sub">图片混淆工具</span>
     </div>
+    <div class="privacy-pill">
+      <svg class="ic"><use href="#i-shield"/></svg>
+      <span class="privacy-long">本地处理 · 图片不会离开你的浏览器</span>
+      <span class="privacy-short">本地处理</span>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="hero">
+      <h1>图片加密与解密</h1>
+      <p>
+        <span class="hero-long">上传图片后一键加密混淆或解密还原，处理结果直接替换当前预览。</span>
+        <span class="hero-short">上传图片后一键加密或解密，结果直接替换预览。</span>
+      </p>
+    </section>
+
+    <div class="workspace">
+      <!-- 预览舞台 -->
+      <section class="stage" id="stage" aria-label="图片预览与上传区域">
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="上传图片">
+          <div class="dz-icon">
+            <svg class="ic"><use href="#i-image-plus"/></svg>
+          </div>
+          <div class="dz-title">
+            <span class="for-desktop">点击上传图片，或将图片拖到这里</span>
+            <span class="for-touch">点击上传图片</span>
+          </div>
+          <div class="dz-sub">支持 JPG / PNG / WebP / GIF，处理后保持原尺寸</div>
+          <span class="dz-cta">选择图片</span>
+        </div>
+
+        <div class="preview-wrap" id="previewWrap" hidden>
+          <div class="status-chip" id="statusChip" data-status="original">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="status-text" id="statusText">原图</span>
+          </div>
+          <canvas id="previewCanvas" role="button" tabindex="0" aria-label="当前图片预览，按回车或点击放大全屏查看" title="点击放大全屏查看"></canvas>
+          <button class="preview-expand" id="btnView" type="button" aria-label="放大全屏查看当前图片">
+            <svg class="ic"><use href="#i-expand"/></svg>
+            <span>放大查看</span>
+          </button>
+        </div>
+
+        <div class="stage-overlay" id="stageOverlay" hidden aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <div class="overlay-title" id="overlayTitle">正在加密…</div>
+          <div class="overlay-sub">逐像素置换中，请稍候</div>
+        </div>
+
+        <div class="drag-veil" id="dragVeil" aria-hidden="true">
+          <div class="drag-veil-inner">
+            <svg class="ic"><use href="#i-upload"/></svg>
+            <span>松开鼠标即可上传</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 操作面板 -->
+      <aside class="panel" aria-label="图片信息与操作">
+        <section class="panel-block">
+          <h2 class="eyebrow">当前图片</h2>
+          <div class="file-card" id="fileCard" data-empty="true">
+            <div class="file-thumb" aria-hidden="true">
+              <svg class="ic"><use href="#i-image"/></svg>
+            </div>
+            <div class="file-info">
+              <div class="file-name" id="fileName">尚未上传图片</div>
+              <div class="file-meta" id="fileMeta">选择图片后显示名称、尺寸与大小</div>
+            </div>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>状态</dt>
+              <dd><span class="state-pill" id="statePill" data-status="empty">未上传</span></dd>
+            </div>
+            <div class="fact">
+              <dt>输出格式</dt>
+              <dd class="mono" id="outFormat">PNG</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="panel-block panel-process">
+          <h2 class="eyebrow">处理</h2>
+          <div class="action-grid">
+            <button class="btn btn-encrypt" id="btnEncrypt" type="button" disabled>
+              <svg class="ic"><use href="#i-lock"/></svg>
+              <span>加密</span>
+            </button>
+            <button class="btn btn-decrypt" id="btnDecrypt" type="button" disabled>
+              <svg class="ic"><use href="#i-unlock"/></svg>
+              <span>解密</span>
+            </button>
+          </div>
+          <p class="panel-hint">
+            <svg class="ic"><use href="#i-alert"/></svg>
+            <span>结果会直接替换预览。可连续加密或解密；图片若被压缩、缩放，将无法精确还原。</span>
+          </p>
+        </section>
+
+        <section class="panel-block panel-block-last">
+          <h2 class="eyebrow">文件</h2>
+          <button class="btn btn-download" id="btnDownload" type="button" disabled>
+            <svg class="ic"><use href="#i-download"/></svg>
+            <span>下载当前图片</span>
+          </button>
+          <button class="btn btn-reupload" id="btnReupload" type="button">
+            <svg class="ic"><use href="#i-upload"/></svg>
+            <span>重新上传图片</span>
+          </button>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="foot">
+      <span>ImageTomato · Gilbert 曲线像素置换</span>
+      <span class="foot-dot" aria-hidden="true"></span>
+      <span>加密与解密在浏览器本地完成，输出无损 PNG</span>
+    </footer>
+  </main>
+</div>
+
+<div class="mobile-dock" id="mobileDock" role="toolbar" aria-label="快捷操作" hidden>
+  <button class="dock-btn dock-upload" id="dockUpload" type="button">
+    <svg class="ic"><use href="#i-upload"/></svg>
+    <span>上传</span>
+  </button>
+  <button class="dock-btn dock-encrypt" id="dockEncrypt" type="button" disabled>
+    <svg class="ic"><use href="#i-lock"/></svg>
+    <span>加密</span>
+  </button>
+  <button class="dock-btn dock-decrypt" id="dockDecrypt" type="button" disabled>
+    <svg class="ic"><use href="#i-unlock"/></svg>
+    <span>解密</span>
+  </button>
+  <button class="dock-btn dock-download" id="dockDownload" type="button" disabled>
+    <svg class="ic"><use href="#i-download"/></svg>
+    <span>下载</span>
+  </button>
+</div>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle" hidden>
+  <div class="lightbox-top">
+    <div class="lightbox-heading">
+      <div class="lightbox-title" id="lightboxTitle">全屏查看</div>
+      <div class="lightbox-sub" id="lightboxSub"></div>
+    </div>
+    <button class="lb-btn lb-btn-close" id="lbClose" type="button" aria-label="关闭查看">
+      <svg class="ic"><use href="#i-x"/></svg>
+      <span>关闭</span>
+    </button>
   </div>
 
-  <!-- Rule selection dialog -->
-  <dialog class="dialog rule-dialog" id="ruleDialog" aria-labelledby="ruleTitle">
-    <div class="dialog-surface rule-surface">
-      <header class="rule-head">
-        <div class="rule-head-copy">
-          <div class="eyebrow">
-            <svg class="icon od-icon" aria-hidden="true"><use href="#i-folder-open"></use></svg>
-            <span>从共享目录生成</span>
-          </div>
-          <h2 id="ruleTitle">未识别到？请选择命名规则</h2>
-          <p class="rule-sub">请选择与共享目录实际结构一致的命名规则，系统会按所选规则再次识别并追加合并进上线清单。</p>
-        </div>
-        <button class="icon-button icon-button-strong" type="button" id="closeRuleBtn" aria-label="关闭命名规则选择">
-          <svg class="icon od-icon" aria-hidden="true"><use href="#i-close"></use></svg>
-        </button>
-      </header>
+  <div class="lightbox-viewport" id="lightboxViewport">
+    <canvas id="lightboxCanvas" aria-label="全屏图片预览"></canvas>
+  </div>
 
-      <div class="rule-body">
-        <div class="rule-grid" role="radiogroup" aria-labelledby="ruleTitle">
+  <div class="lightbox-toolbar" role="toolbar" aria-label="查看工具">
+    <button class="lb-btn" id="lbZoomOut" type="button" aria-label="缩小" title="缩小（-）">
+      <svg class="ic"><use href="#i-zoom-out"/></svg>
+    </button>
+    <span class="lb-zoom" id="lbZoomLabel">100%</span>
+    <button class="lb-btn" id="lbZoomIn" type="button" aria-label="放大" title="放大（+）">
+      <svg class="ic"><use href="#i-zoom-in"/></svg>
+    </button>
+    <span class="lb-sep" aria-hidden="true"></span>
+    <button class="lb-btn" id="lbFit" type="button" title="适应屏幕（0）">适应屏幕</button>
+    <button class="lb-btn" id="lbActual" type="button" title="原始大小（1）">1:1</button>
+    <span class="lb-sep" aria-hidden="true"></span>
+    <button class="lb-btn" id="lbFullscreen" type="button" title="浏览器全屏（F）">
+      <svg class="ic"><use href="#i-expand"/></svg>
+      <span id="lbFullscreenText">全屏</span>
+    </button>
+  </div>
+</div>
 
-          <!-- Rule 1 -->
-          <article class="rule-card" data-rule="folder">
-            <div class="rule-card-head">
-              <label class="rule-pick">
-                <input class="rule-radio" type="radio" name="rule" value="folder" id="ruleFolder" />
-                <span class="rule-radio-mark" aria-hidden="true"></span>
-                <span class="rule-title">规则1：文件夹结构</span>
-              </label>
-              <span class="rule-badge">主图 + SKU图</span>
-            </div>
-            <p class="rule-desc">按商品ID建立文件夹，主图按「短-N / 长-N」命名，SKU 图以 SKU ID 开头命名，均放在对应商品文件夹下。</p>
+<input type="file" id="fileInput" accept="image/*" hidden />
 
-            <fieldset class="scope-field" id="scopeField" disabled>
-              <legend class="scope-legend">
-                <span class="scope-label">导入范围</span>
-                <span class="scope-required" id="scopeRequired">必选</span>
-              </legend>
-              <div class="scope-options">
-                <label class="scope-option">
-                  <input type="radio" name="scope" value="main" />
-                  <span class="scope-mark" aria-hidden="true"></span>
-                  <span class="scope-text">只导入主图</span>
-                </label>
-                <label class="scope-option">
-                  <input type="radio" name="scope" value="sku" />
-                  <span class="scope-mark" aria-hidden="true"></span>
-                  <span class="scope-text">只导入 SKU 图</span>
-                </label>
-                <label class="scope-option">
-                  <input type="radio" name="scope" value="both" />
-                  <span class="scope-mark" aria-hidden="true"></span>
-                  <span class="scope-text">主图 SKU 图都导入</span>
-                </label>
-              </div>
-            </fieldset>
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <svg class="ic" aria-hidden="true"><use href="#i-check" id="toastIconUse"/></svg>
+  <span id="toastText"></span>
+</div>
 
-            <div class="structure-panel" id="ruleFolderPanel">
-              <div class="structure-head">
-                <span class="structure-label">结构示例</span>
-                <span class="structure-status" id="ruleFolderStatus">选择范围后高亮</span>
-              </div>
-              <div class="tree" role="group" aria-label="规则1文件夹结构示例">
-                <div class="tree-row depth-0">
-                  <span class="tree-guide" aria-hidden="true"></span>
-                  <svg class="icon od-icon tree-icon folder" aria-hidden="true"><use href="#i-folder-open"></use></svg>
-                  <span class="tree-name tree-folder">共享目录</span>
-                  <span class="tree-tail"></span>
-                </div>
-                <div class="tree-row depth-1">
-                  <span class="tree-guide" aria-hidden="true">├─</span>
-                  <svg class="icon od-icon tree-icon folder" aria-hidden="true"><use href="#i-folder"></use></svg>
-                  <span class="tree-name tree-folder">698741235601</span>
-                  <span class="tree-note">商品ID</span>
-                </div>
-                <div class="tree-row depth-2 file-row" data-kind="main">
-                  <span class="tree-guide" aria-hidden="true">├─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">短-1.jpg</span>
-                  <span class="tree-tag tag-main">主图</span>
-                </div>
-                <div class="tree-row depth-2 file-row" data-kind="main">
-                  <span class="tree-guide" aria-hidden="true">├─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">长-1.jpg</span>
-                  <span class="tree-tag tag-main">主图</span>
-                </div>
-                <div class="tree-row depth-2 file-row" data-kind="sku">
-                  <span class="tree-guide" aria-hidden="true">├─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">884109-白.jpg</span>
-                  <span class="tree-tag tag-sku">SKU图</span>
-                </div>
-                <div class="tree-row depth-2 file-row" data-kind="sku">
-                  <span class="tree-guide" aria-hidden="true">└─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">884109-黑.jpg</span>
-                  <span class="tree-tag tag-sku">SKU图</span>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <!-- Rule 2 -->
-          <article class="rule-card" data-rule="flat">
-            <div class="rule-card-head">
-              <label class="rule-pick">
-                <input class="rule-radio" type="radio" name="rule" value="flat" id="ruleFlat" />
-                <span class="rule-radio-mark" aria-hidden="true"></span>
-                <span class="rule-title">规则2：共享目录平铺</span>
-              </label>
-              <span class="rule-badge">平铺结构</span>
-            </div>
-            <p class="rule-desc">商品ID、图片类型或 SKU ID 全部写在文件名里，图片直接平铺在共享目录下。</p>
-
-            <div class="structure-panel structure-grow">
-              <div class="structure-head">
-                <span class="structure-label">结构示例</span>
-                <span class="structure-status is-neutral">无需选择范围</span>
-              </div>
-              <div class="tree" role="group" aria-label="规则2共享目录平铺结构示例">
-                <div class="tree-row depth-0">
-                  <span class="tree-guide" aria-hidden="true"></span>
-                  <svg class="icon od-icon tree-icon folder" aria-hidden="true"><use href="#i-folder-open"></use></svg>
-                  <span class="tree-name tree-folder">共享目录</span>
-                  <span class="tree-tail"></span>
-                </div>
-                <div class="tree-row depth-1 tree-row-file">
-                  <span class="tree-guide" aria-hidden="true">├─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">698741235601-长-1.jpg</span>
-                  <span class="tree-tag tag-main">主图</span>
-                </div>
-                <div class="tree-row depth-1 tree-row-file">
-                  <span class="tree-guide" aria-hidden="true">├─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">698741235601-短-2.jpg</span>
-                  <span class="tree-tag tag-main">主图</span>
-                </div>
-                <div class="tree-row depth-1 tree-row-file">
-                  <span class="tree-guide" aria-hidden="true">└─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">698741235601-884109-白.jpg</span>
-                  <span class="tree-tag tag-sku">SKU图</span>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <!-- Rule 3 -->
-          <article class="rule-card" data-rule="swap">
-            <div class="rule-card-head">
-              <label class="rule-pick">
-                <input class="rule-radio" type="radio" name="rule" value="swap" id="ruleSwap" />
-                <span class="rule-radio-mark" aria-hidden="true"></span>
-                <span class="rule-title">规则3：新旧SKU换图导入</span>
-              </label>
-              <span class="rule-badge">Excel 对照</span>
-            </div>
-            <p class="rule-desc">按商品ID建立文件夹，图片按 Excel 中的「命名」匹配，将旧 SKU 图换成新 SKU 图。</p>
-
-            <div class="excel-panel">
-              <div class="excel-panel-head">
-                <span class="excel-file">
-                  <svg class="icon od-icon" aria-hidden="true"><use href="#i-sheet"></use></svg>
-                  <span>新旧SKU换图导入模板.xlsx</span>
-                </span>
-                <span class="excel-note">4 列示例</span>
-              </div>
-              <div class="mini-sheet-wrap">
-                <table class="mini-sheet" aria-label="Excel 对照示例">
-                  <thead>
-                    <tr>
-                      <th>商品ID</th>
-                      <th>旧SKU ID</th>
-                      <th>新SKU ID</th>
-                      <th>命名</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>698741235601</td>
-                      <td>884109</td>
-                      <td>884210</td>
-                      <td>冰雾蓝-白</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div class="structure-panel structure-grow">
-              <div class="structure-head">
-                <span class="structure-label">结构示例</span>
-                <span class="structure-status is-neutral">按「命名」匹配图片</span>
-              </div>
-              <div class="tree" role="group" aria-label="规则3新旧 SKU 换图目录结构示例">
-                <div class="tree-row depth-0">
-                  <span class="tree-guide" aria-hidden="true"></span>
-                  <svg class="icon od-icon tree-icon folder" aria-hidden="true"><use href="#i-folder-open"></use></svg>
-                  <span class="tree-name tree-folder">共享目录</span>
-                  <span class="tree-tail"></span>
-                </div>
-                <div class="tree-row depth-1">
-                  <span class="tree-guide" aria-hidden="true">└─</span>
-                  <svg class="icon od-icon tree-icon folder" aria-hidden="true"><use href="#i-folder"></use></svg>
-                  <span class="tree-name tree-folder">698741235601</span>
-                  <span class="tree-note">商品ID</span>
-                </div>
-                <div class="tree-row depth-2 file-row" data-kind="sku">
-                  <span class="tree-guide" aria-hidden="true">├─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">冰雾蓝-白.jpg</span>
-                  <span class="tree-tag tag-sku">SKU图</span>
-                </div>
-                <div class="tree-row depth-2 file-row" data-kind="sku">
-                  <span class="tree-guide" aria-hidden="true">└─</span>
-                  <svg class="icon od-icon tree-icon file" aria-hidden="true"><use href="#i-file"></use></svg>
-                  <span class="tree-name">冰雾蓝-黑.jpg</span>
-                  <span class="tree-tag tag-sku">SKU图</span>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
-      </div>
-
-      <footer class="dialog-foot rule-foot">
-        <div class="foot-summary is-idle" id="ruleSummary" aria-live="polite">
-          <span class="summary-dot" aria-hidden="true"></span>
-          <span id="ruleSummaryText">请选择一种命名规则</span>
-        </div>
-        <div class="foot-actions">
-          <button class="btn btn-ghost" type="button" id="cancelRuleBtn">取消</button>
-          <button class="btn btn-primary" type="button" id="confirmRuleBtn" disabled>确定</button>
-        </div>
-      </footer>
-    </div>
-  </dialog>
-
-  <!-- Existing SKU swap import dialog -->
-  <dialog class="dialog sku-dialog" id="skuDialog" aria-labelledby="skuTitle">
-    <div class="dialog-surface sku-surface">
-      <header class="sku-head">
-        <div class="sku-head-title">
-          <span class="sku-head-icon" aria-hidden="true"><svg class="icon od-icon"><use href="#i-swap"></use></svg></span>
-          <h2 id="skuTitle">新旧SKU换图导入</h2>
-        </div>
-        <button class="icon-button icon-button-strong" type="button" id="closeSkuBtn" aria-label="关闭新旧SKU换图导入">
-          <svg class="icon od-icon" aria-hidden="true"><use href="#i-close"></use></svg>
-        </button>
-      </header>
-
-      <div class="sku-body">
-        <div class="sku-alert" role="note">
-          <svg class="icon od-icon sku-alert-icon" aria-hidden="true"><use href="#i-info"></use></svg>
-          <p>按「命名」在工单素材存放地址的「商品ID」子目录匹配图片并换图到新 SKU。匹配时忽略空格、统一全/半角括号与 ×/*、横线，并按数字归一（如 120.0g 视为 120g）。确认导入只暂存到当前页面，提交时才会登记素材；刷新会丢失暂存行，可重新导入。</p>
-        </div>
-
-        <div class="sku-tools">
-          <div class="sku-tools-left">
-            <button class="btn btn-small" type="button" id="downloadTemplateBtn">
-              <svg class="icon od-icon" aria-hidden="true"><use href="#i-download"></use></svg>下载模板
-            </button>
-            <button class="btn btn-small" type="button" id="uploadExcelBtn">
-              <span class="btn-spinner" aria-hidden="true"></span>
-              <svg class="icon od-icon btn-leading-icon" aria-hidden="true"><use href="#i-upload"></use></svg>
-              <span id="uploadExcelLabel">上传 Excel</span>
-            </button>
-            <span class="file-chip" id="skuFileName" hidden>
-              <svg class="icon od-icon" aria-hidden="true"><use href="#i-sheet"></use></svg>
-              <span id="skuFileNameText"></span>
-            </span>
-          </div>
-          <div class="sku-tools-right">
-            <span class="sku-summary" id="skuSummary">可导入 0 行 · 已选 0 行</span>
-            <button class="btn-text-danger" type="button" id="removeSelectedBtn" disabled>
-              <svg class="icon od-icon" aria-hidden="true"><use href="#i-trash"></use></svg>删除选中
-            </button>
-          </div>
-        </div>
-
-        <div class="sku-error" id="skuError" role="alert" hidden></div>
-
-        <div class="sku-preview">
-          <div class="sku-state" id="skuEmpty">
-            <span class="empty-icon" aria-hidden="true"><svg class="icon od-icon"><use href="#i-sheet"></use></svg></span>
-            <strong>上传 Excel 后，将在此逐行预览换图结果。</strong>
-            <p>支持 .xlsx / .xls 文件，逐行展示匹配到的图片与可导入状态。</p>
-          </div>
-          <div class="sku-state sku-loading" id="skuLoading" hidden>
-            <span class="loading-spinner" aria-hidden="true"></span>
-            <strong>正在解析 Excel…</strong>
-            <p>正在匹配商品目录中的图片，请稍候。</p>
-          </div>
-          <div class="sku-table-scroll" id="skuTableScroll" hidden>
-            <table class="sku-table" aria-label="新旧 SKU 换图导入预览">
-              <colgroup>
-                <col class="sku-col-check" />
-                <col class="sku-col-index" />
-                <col class="sku-col-product" />
-                <col class="sku-col-old" />
-                <col class="sku-col-new" />
-                <col class="sku-col-name" />
-                <col class="sku-col-image" />
-                <col class="sku-col-prompt" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th class="sku-check-cell"><span class="sr-only">选择</span></th>
-                  <th>#</th>
-                  <th>商品ID</th>
-                  <th>旧skuID</th>
-                  <th>新skuID</th>
-                  <th>命名</th>
-                  <th class="sku-image-head">图片</th>
-                  <th>提示</th>
-                </tr>
-              </thead>
-              <tbody id="skuTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <footer class="dialog-foot sku-foot">
-        <div class="foot-actions">
-          <button class="btn btn-ghost" type="button" id="cancelSkuBtn">取消</button>
-          <button class="btn btn-primary" type="button" id="confirmSkuBtn" disabled>确认导入</button>
-        </div>
-      </footer>
-    </div>
-  </dialog>
-
-  <!-- Image preview dialog -->
-  <dialog class="dialog preview-dialog" id="previewDialog" aria-labelledby="previewTitle">
-    <div class="dialog-surface preview-surface">
-      <header class="preview-head">
-        <div>
-          <h2 id="previewTitle">图片预览</h2>
-          <p id="previewSubtitle"></p>
-        </div>
-        <button class="icon-button icon-button-strong" type="button" id="closePreviewBtn" aria-label="关闭图片预览">
-          <svg class="icon od-icon" aria-hidden="true"><use href="#i-close"></use></svg>
-        </button>
-      </header>
-      <div class="preview-stage" id="previewStage"></div>
-      <footer class="dialog-foot preview-foot">
-        <span class="preview-note">按「命名」匹配到的商品图片</span>
-        <div class="foot-actions">
-          <button class="btn btn-small" type="button" id="previewDoneBtn">关闭</button>
-        </div>
-      </footer>
-    </div>
-  </dialog>
-
-  <div class="toast-region" id="toastRegion" role="status" aria-live="polite" aria-atomic="false"></div>
-
-  <script src="./app.js" defer></script>
+<script src="app.js"></script>
 </body>
 </html>
