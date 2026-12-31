@@ -13,12 +13,7 @@ ImageTomato 是一个零依赖、纯前端的单页图片混淆工具（也常�
 ## 立即体验
 
 - **单文件离线版（推荐）**：前往 [Releases](../../releases/latest) 下载 `ImageTomato.html`，双击用任意现代浏览器（Chrome / Edge / Firefox / Safari）打开即可，无需安装、无需联网。
-- **源码版**：克隆仓库后直接打开 `index.html`，或启动本地静态服务：
-
-```bash
-python3 -m http.server 8000
-# 浏览器访问 http://localhost:8000
-```
+- **源码版**：克隆仓库后直接打开 `index.html`，或启动本地静态服务。
 
 ## 功能特性
 
